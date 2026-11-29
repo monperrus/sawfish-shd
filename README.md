@@ -20,9 +20,10 @@ image), all stripped 32-bit ARM ELF, Android API 25:
 | `/system/bin/shd` | `0c4beec5d9e2e6fd456373b28af05152f70a0057edecc7668935ed9df1c6773f` |
 | `/system/lib/libsensorhub.so` | `a1a373f8344d7b4de56337d7d57560e3bd7e294a20a94967029c693c4a3ed1f0` |
 | `/system/lib/hw/gps.default.so` | `6490462344e75d6cfa9dfde2f9c9c66e1d0b5ffcaa75e0e7778afcb07ed1e513` |
+| `/system/lib/hw/flp.default.so` | `caa3a77a40e32946a01bc38c1a5c2c08baa59193943fb1052c75861f65891fd3` |
 
 ```sh
-for f in /system/bin/shd /system/lib/libsensorhub.so /system/lib/hw/gps.default.so; do
+for f in /system/bin/shd /system/lib/libsensorhub.so /system/lib/hw/gps.default.so /system/lib/hw/flp.default.so; do
   adb pull $f blobs/; done
 ```
 
@@ -78,5 +79,33 @@ Addresses are in shd's load image (base `0x10000`).
   `0xa0`-class notice shd sends clients when FLP (the hub's batched location)
   starts or stops (`0x1fd5c`).
 
+## The fused-location HAL (`flp.default.so`)
+
+From its dynamic symbols and strings (no decompilation yet):
+
+- u-blox's "FusedLocation(GNSS) library", module id `flp`, exporting the
+  standard Android fused-location interface: `flp_init`,
+  `flp_get_batch_size`, `flp_start_batching`, `flp_update_batching_options`,
+  `flp_stop_batching`, `flp_get_batched_location`,
+  `flp_flush_batched_locations`, `flp_inject_location`, `flp_get_extension`,
+  `flp_cleanup`, behind `flp_device_open` / `flp_get_interface`; a C++ class
+  `FLPLocationIf` does the work.
+- It accepts GNSS only ("not supporting other resources than GNSS
+  provider") and raises periods under 1 s to 1 s.
+- It reaches the hub through `CGpsSHD` (`power_on`, `power_off`,
+  `setBatch`) and `sensorhub_sensor_setbatch`, i.e. the sensor-hub library's
+  batch call, as for the other sensors; `wakealarm_event` suggests it sets
+  wake alarms to collect batches.
+- `gps.default.so` has the other side of the handover:
+  `CUbxGpsState::startFlpProc` / `stopFlpProc`, and logs "nmea log opened &
+  flp started, don't stop Original GPS" and "FLP launched, xtran inject ended,
+  exec original GPS stop!": the two HALs pass the receiver to each other.
+
+Whether the hub really collects fixes while the application processor
+sleeps is the question; a probe that drives this HAL through libhybris is in
+[asteroid-sawfish-gps](https://github.com/monperrus/asteroid-sawfish-gps)
+(`tools/flp-probe.c`, section "Batched location").
+
 Open: the remaining commands' payloads, the `shddata` and `shdflpdata`
-streams, the FLP (batched location) protocol.
+streams (the latter is what `flp.default.so` presumably reads), and whether
+FLP batching works while the application processor sleeps.
