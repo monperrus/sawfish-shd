@@ -1,0 +1,7 @@
+# Huawei binaries are not ours to publish: analyse them locally, commit findings only
+blobs/
+# REA/Ghidra working state
+.rea/
+*.gpr
+*.rep/
+__pycache__/
