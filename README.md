@@ -7,7 +7,7 @@ descriptions only: Huawei's binaries and the decompiler output stay out of git
 (`blobs/` and `.rea/` are ignored).
 
 The GPS side of the results (the command record, sending UBX to the receiver,
-resets) is written up in asteroid-sawfish-gps, `docs/shd-protocol.md`, with
+resets) is written up in [asteroid-sawfish-gps](https://github.com/monperrus/asteroid-sawfish-gps), [`docs/shd-protocol.md`](https://github.com/monperrus/asteroid-sawfish-gps/blob/main/docs/shd-protocol.md), with
 the tool `tools/shd-ubx.py`.
 
 ## Targets
@@ -45,7 +45,7 @@ $REA decompile-all blobs/shd --output .rea/shd-c --provider ghidra --json       
 `decompile-all` wants an output directory that does not exist yet. Then
 searching the pseudocode for strings, constants (`0x414`, `0x418`) and
 imports (`recv`, `send`) finds the handlers; the live behaviour is checked
-on the watch with a logging proxy on shd's sockets (asteroid-sawfish-gps,
+on the watch with a logging proxy on shd's sockets ([asteroid-sawfish-gps](https://github.com/monperrus/asteroid-sawfish-gps),
 `tools/shd-proxy.py`).
 
 ## Findings
