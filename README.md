@@ -81,7 +81,8 @@ Addresses are in shd's load image (base `0x10000`).
 
 ## The fused-location HAL (`flp.default.so`)
 
-From its dynamic symbols and strings (no decompilation yet):
+From its symbols and strings, and its decompiled code (REA + Ghidra, as for
+`shd`; output in `.rea/flp-c`, not in git):
 
 - u-blox's "FusedLocation(GNSS) library", module id `flp`, exporting the
   standard Android fused-location interface: `flp_init`,
@@ -101,11 +102,34 @@ From its dynamic symbols and strings (no decompilation yet):
   flp started, don't stop Original GPS" and "FLP launched, xtran inject ended,
   exec original GPS stop!": the two HALs pass the receiver to each other.
 
-Whether the hub really collects fixes while the application processor
-sleeps is the question; a probe that drives this HAL through libhybris is in
+- How it talks to `shd`, as we understand it:
+
+  ```
+  read thread (started after init returns):
+      if the hub connection is not open: connect shdctl and shdflpdata
+      loop: select on shdflpdata (1 s), read up to 1024 bytes,
+            if batching: parse the fixes, deliver them, update status
+  start_batching(id, options):
+      accept only the GNSS source; periods under 1 s become 1 s
+      record the request; mode = 3 if "real mode" else 15
+      set batch on handle 0x2d with (mode, 1000), then activate handle 0x2d
+      start a wake timer only for periods over about 60 s
+  ```
+
+- **A race:** the hub connection is opened by the read thread, which runs only
+  after `init` returns. A `start_batching` right after `init` sends set-batch
+  and activate on a closed connection; both fail, the failure goes only to the
+  HAL's log (Android liblog, invisible here), and `start_batching` still
+  returns 0. A capture of `shdctl` then shows only the later flush commands
+  (handle `0x2d`, command 11, empty payload), each acknowledged; `shdflpdata`
+  carries 32-byte messages starting `0x80`. Waiting 3 s after `init` avoids it.
+- With that wait, batching works, also while the application processor
+  sleeps (120 fixes in 600 s, every 5 s, the watch suspended 219 s); the fixes'
+  timestamps are on the hub's clock, which nothing sets on AsteroidOS (year
+  2000). Results and the probe are in
 [asteroid-sawfish-gps](https://github.com/monperrus/asteroid-sawfish-gps)
 (`tools/flp-probe.c`, section "Batched location").
 
-Open: the remaining commands' payloads, the `shddata` and `shdflpdata`
-streams (the latter is what `flp.default.so` presumably reads), and whether
-FLP batching works while the application processor sleeps.
+Open: the remaining commands' payloads (among them the hub's date/time:
+`ProcessGetDateTime`, `ProcessDateTimeConifg`), the `shddata` stream, and the
+layout of the fixes on `shdflpdata`.
