@@ -125,11 +125,14 @@ From its symbols and strings, and its decompiled code (REA + Ghidra, as for
   carries 32-byte messages starting `0x80`. Waiting 3 s after `init` avoids it.
 - With that wait, batching works, also while the application processor
   sleeps (120 fixes in 600 s, every 5 s, the watch suspended 219 s); the fixes'
-  timestamps are on the hub's clock, which nothing sets on AsteroidOS (year
-  2000). Results and the probe are in
+  timestamps are on the hub's clock, which starts at 2000-01-01 when the hub
+  powers up; shd commands `9` (set) and `0x1a` (get) set and read it. Results and the probe are in
 [asteroid-sawfish-gps](https://github.com/monperrus/asteroid-sawfish-gps)
 (`tools/flp-probe.c`, section "Batched location").
 
-Open: the remaining commands' payloads (among them the hub's date/time:
-`ProcessGetDateTime`, `ProcessDateTimeConifg`), the `shddata` stream, and the
-layout of the fixes on `shdflpdata`.
+The hub's date/time commands (`ProcessDateTimeConifg` 9,
+`ProcessGetDateTime` 0x1a) are described in asteroid-sawfish-gps
+`docs/shd-protocol.md`, "The hub's clock", with `tools/shd-time.py`.
+
+Open: the remaining commands' payloads, the `shddata` stream, and the layout
+of the fixes on `shdflpdata`.
