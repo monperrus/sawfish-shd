@@ -79,6 +79,32 @@ Addresses are in shd's load image (base `0x10000`).
   `0xa0`-class notice shd sends clients when FLP (the hub's batched location)
   starts or stops (`0x1fd5c`).
 
+## Hub traffic during a GPS session
+
+Every message the hub sends over its UART (`78b0000.serial`) takes the
+kernel wakeup source `mcu_commu`; its `active_count` in
+`/sys/kernel/debug/wakeup_sources` counts them, and its `wakeup_count`
+counts the times one woke a suspended watch. Measured 2026-12-01 on the
+watch:
+
+- GPS off in the hub (`shd-ubx.py off`): 0 messages in 100 s.
+- FLP batching (asteroid-sawfish-gps `flp-probe track`, period 60 s,
+  receiver in ON/OFF power save, indoors, no fix): about 0.4 messages per
+  second, steady (225 in 600 s; 0 to 22 per 30 s, no cycle). Off USB:
+  341 messages and 122 wakeups of the suspended watch in 928 s, one wakeup
+  every 7.6 s.
+- Of 103 messages in a 200 s capture, only 22 reached a client socket, all
+  on `shdflpdata` (19 of 512 bytes, one each of 32, 96 and 352). In FLP
+  mode nothing connects to `shdgpsdata`, and nothing arrived there. So shd
+  receives the rest and passes it to no client.
+- Switching the receiver's periodic outputs off (`CFG-MSG` rate 0 for the
+  NMEA sentences, then NAV-STATUS, then NAV-PVT) changed the count
+  inconsistently from one 100 s window to the next (51 then 43; 5, 45,
+  21): they are not the source.
+
+What those messages are is open. Reading them needs shd's log (Android
+liblog, invisible on AsteroidOS) or a capture of the UART itself.
+
 ## The fused-location HAL (`flp.default.so`)
 
 From its symbols and strings, and its decompiled code (REA + Ghidra, as for
