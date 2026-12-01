@@ -81,29 +81,34 @@ Addresses are in shd's load image (base `0x10000`).
 
 ## Hub traffic during a GPS session
 
-Every message the hub sends over its UART (`78b0000.serial`) takes the
-kernel wakeup source `mcu_commu`; its `active_count` in
-`/sys/kernel/debug/wakeup_sources` counts them, and its `wakeup_count`
-counts the times one woke a suspended watch. Measured 2026-12-01 on the
-watch:
+shd talks to the hub over SPI (`/dev/spidev0.0`, controller `78b8000.spi`).
+The hub signals data with an interrupt (`spidev wake irq`, GPIO 50), which
+takes the kernel wakeup source `mcu_commu`: its `active_count` in
+`/sys/kernel/debug/wakeup_sources` counts the messages, its `wakeup_count`
+the times one woke a suspended watch. The device has no `power/wakeup`
+switch: the IRQ's wake is set in the kernel.
 
-- GPS off in the hub (`shd-ubx.py off`): 0 messages in 100 s.
-- FLP batching (asteroid-sawfish-gps `flp-probe track`, period 60 s,
-  receiver in ON/OFF power save, indoors, no fix): about 0.4 messages per
-  second, steady (225 in 600 s; 0 to 22 per 30 s, no cycle). Off USB:
-  341 messages and 122 wakeups of the suspended watch in 928 s, one wakeup
-  every 7.6 s.
-- Of 103 messages in a 200 s capture, only 22 reached a client socket, all
-  on `shdflpdata` (19 of 512 bytes, one each of 32, 96 and 352). In FLP
-  mode nothing connects to `shdgpsdata`, and nothing arrived there. So shd
-  receives the rest and passes it to no client.
-- Switching the receiver's periodic outputs off (`CFG-MSG` rate 0 for the
-  NMEA sentences, then NAV-STATUS, then NAV-PVT) changed the count
-  inconsistently from one 100 s window to the next (51 then 43; 5, 45,
-  21): they are not the source.
+shd's log and the HAL's go to Android's `logd`, which runs on AsteroidOS:
+`/system/bin/logcat` (root) reads them (`-s shd:D huawei-flp:V`).
 
-What those messages are is open. Reading them needs shd's log (Android
-liblog, invisible on AsteroidOS) or a capture of the UART itself.
+Measured 2026-12-01 on the watch:
+
+- GPS off in the hub: no message.
+- FLP active (handle `0x2d`): one 512-byte report to `shdflpdata` every
+  8 s, four messages each, fix or not; off USB, one wakeup of the
+  suspended watch every 7.6 s (341 messages, 122 wakeups in 928 s).
+- Each report holds 16 records of 32 bytes: a location and a satellite-view
+  record per second. The HAL always asks the hub for period 1000 ms, batch
+  15, and drops what its client's period does not need. Asked directly for
+  period 60000 ms, batch 255 or other modes, the hub still reports every
+  8 s; batch 1 makes it report every second. With `0x2d` deactivated it is
+  silent, which the HAL's duty cycle uses for client periods of 60 s and
+  more (off for the period minus 20 s).
+- Switching the receiver's NMEA, NAV-STATUS and NAV-PVT output off does
+  not change the count: the receiver's output is not the source.
+
+Records, commands and numbers: asteroid-sawfish-gps `docs/shd-protocol.md`,
+"The hub's batched location", and `tools/shd-flp.py`.
 
 ## The fused-location HAL (`flp.default.so`)
 
@@ -145,7 +150,7 @@ From its symbols and strings, and its decompiled code (REA + Ghidra, as for
 - **A race:** the hub connection is opened by the read thread, which runs only
   after `init` returns. A `start_batching` right after `init` sends set-batch
   and activate on a closed connection; both fail, the failure goes only to the
-  HAL's log (Android liblog, invisible here), and `start_batching` still
+  HAL's log (Android liblog; `/system/bin/logcat` shows it), and `start_batching` still
   returns 0. A capture of `shdctl` then shows only the later flush commands
   (handle `0x2d`, command 11, empty payload), each acknowledged; `shdflpdata`
   carries 32-byte messages starting `0x80`. Waiting 3 s after `init` avoids it.
